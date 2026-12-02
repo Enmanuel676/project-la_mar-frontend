@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import ImageModal from '../../components/ImageModal/ImageModal'
 import PageLoader from '../../components/PageLoader/PageLoader'
 import { CATALOG_API_URL } from '../../data/content'
@@ -19,15 +20,22 @@ function CardImage({ alt, src }) {
   return <img alt={alt} className="catalog-card__image" onError={() => setFailed(true)} src={src} />
 }
 
+// Mantenimiento predeterminado (50x): migración del contenido del bucket de
+// Google Cloud a Cloudflare. Mientras sea `true` el catálogo no se pide al
+// backend y se muestra el aviso de mantenimiento. Poner en `false` para volver
+// a la operación normal.
+const CATALOG_MAINTENANCE = true
+
 // Artículos publicados desde el panel de administración. Cada uno trae un solo precio,
 // en la moneda que se eligió al crearlo (USD o CUP).
 function Catalog() {
   const [items, setItems] = useState([])
-  const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
-  const [isLoading, setIsLoading] = useState(false)
+  const [status, setStatus] = useState(CATALOG_MAINTENANCE ? 'maintenance' : 'loading') // 'loading' | 'ready' | 'error' | 'maintenance'
+  const [isLoading, setIsLoading] = useState(!CATALOG_MAINTENANCE)
   const [maximizedImage, setMaximizedImage] = useState(null)
 
   useEffect(() => {
+    if (CATALOG_MAINTENANCE) return
     // `cancelled` evita actualizar el estado si la persona sale de la página antes de que
     // llegue la respuesta.
     let cancelled = false
@@ -78,6 +86,24 @@ function Catalog() {
       cancelled = true
     }
   }, [])
+
+  // Estado de mantenimiento (50x), con el mismo diseño centrado del 404.
+  if (status === 'maintenance') {
+    return (
+      <section className="catalog catalog--maintenance">
+        <div className="catalog__maintenance">
+          <span className="catalog__kicker">Error 503</span>
+          <h1 className="catalog__title">Estamos en mantenimiento</h1>
+          <p className="catalog__note">
+            Los artículos estarán nuevamente disponibles muy pronto. Vuelva más tarde.
+          </p>
+          <Link to="/" className="catalog__cta">
+            Volver al inicio
+          </Link>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="catalog">
