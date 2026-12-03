@@ -3,10 +3,14 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "predev": "node scripts/update-gold-prices.js --once",
     "dev": "vite",
     "build": "vite build",
+    "build:server": "vite build --base=/",
     "lint": "eslint .",
     "preview": "vite preview",
     "deploy": "gh-pages -d dist",

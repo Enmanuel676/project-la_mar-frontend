@@ -19,9 +19,13 @@ export const NAV_LINKS = [
 ]
 
 // API del catálogo (backend). Devuelve solo los artículos publicados desde el panel de
-// administración. En local es el backend de `npm run dev`; al pasar al servidor con Nginx,
-// se define VITE_API_URL con la dirección pública (por ejemplo https://tudominio.com/api).
-export const CATALOG_API_URL = `${import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api'}/public/articles`
+// administración. En local es el backend de `npm run dev`; en producción VITE_API_URL
+// viene de .env.production (https://api.lamarjoyeria.com/api). Se quitan las barras
+// finales para no generar `//public/articles`, que NGINX responde con 404.
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
+).replace(/\/+$/, '')
+export const CATALOG_API_URL = `${API_BASE_URL}/public/articles`
 
 // Alpha Vantage no envía cabeceras CORS, así que el precio del oro no se puede pedir
 // desde el navegador. `npm run gold:update` (ver scripts/update-gold-prices.js) lo pide

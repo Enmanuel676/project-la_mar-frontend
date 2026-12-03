@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import ImageModal from '../../components/ImageModal/ImageModal'
 import PageLoader from '../../components/PageLoader/PageLoader'
 import { CATALOG_API_URL } from '../../data/content'
@@ -19,29 +20,73 @@ function CardImage({ alt, src }) {
   return <img alt={alt} className="catalog-card__image" onError={() => setFailed(true)} src={src} />
 }
 
+// Mantenimiento predeterminado (50x): migración del contenido del bucket de
+// Google Cloud a Cloudflare. Mientras sea `true` el catálogo no se pide al
+// backend y se muestra el aviso de mantenimiento. Poner en `false` para volver
+// a la operación normal.
+const CATALOG_MAINTENANCE = false
+
 // Artículos publicados desde el panel de administración. Cada uno trae un solo precio,
 // en la moneda que se eligió al crearlo (USD o CUP).
 function Catalog() {
   const [items, setItems] = useState([])
-  const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
-  // El cargador se ve desde el primer momento: mientras se pide el catálogo y hasta que
-  // llegan sus fotos (como mucho 8 s, ver abajo).
-  const [isLoading, setIsLoading] = useState(true)
+  const [status, setStatus] = useState(CATALOG_MAINTENANCE ? 'maintenance' : 'loading') // 'loading' | 'ready' | 'error' | 'maintenance' | 'geo-blocked'
+  const [isLoading, setIsLoading] = useState(!CATALOG_MAINTENANCE)
   const [maximizedImage, setMaximizedImage] = useState(null)
 
   useEffect(() => {
+    if (CATALOG_MAINTENANCE) return
     // `cancelled` evita actualizar el estado si la persona sale de la página antes de que
     // llegue la respuesta.
     let cancelled = false
+    const catalogController = new AbortController()
+    // Si el backend no responde (como ocurre desde Cuba, donde la petición se queda
+    // colgada sin error), se aborta para no quedarse en "cargando" indefinidamente.
+    const catalogTimeout = setTimeout(() => catalogController.abort(), 15000)
 
-    // `cache: 'no-store'`: las tarjetas se piden siempre al backend, nunca a una copia guardada
-    // por el navegador, para que un artículo recién publicado aparezca al volver a la sección.
-    fetch(CATALOG_API_URL, { cache: 'no-store' })
-      .then((response) => {
+    // Detecta si la visita viene de una IP de Cuba antes de pedir el catálogo.
+    // Servicio externo con CORS habilitado que devuelve solo el código de país (ej. "CU").
+    // Si la detección falla (bloqueador, sin red, servicio caído), se sigue con la
+    // carga normal en vez de bloquear al usuario.
+    const detectCubaVisit = async () => {
+      const geoController = new AbortController()
+      const geoTimeout = setTimeout(() => geoController.abort(), 6000)
+      try {
+        const response = await fetch('https://ipapi.co/country/', {
+          signal: geoController.signal,
+          cache: 'no-store',
+        })
+        if (!response.ok) return false
+        const code = (await response.text()).trim().toUpperCase()
+        return code === 'CU'
+      } catch {
+        return false
+      } finally {
+        clearTimeout(geoTimeout)
+      }
+    }
+
+    const loadCatalog = async () => {
+      const isCubaVisit = await detectCubaVisit()
+      if (cancelled) return
+      // Condicional de restricción geográfica: solo las IP de Cuba pasan a no autorizado.
+      if (isCubaVisit) {
+        clearTimeout(catalogTimeout)
+        setStatus('geo-blocked')
+        setIsLoading(false)
+        return
+      }
+
+      try {
+        // `cache: 'no-store'`: las tarjetas se piden siempre al backend, nunca a una copia
+        // guardada por el navegador, para que un artículo recién publicado aparezca al
+        // volver a la sección.
+        const response = await fetch(CATALOG_API_URL, {
+          cache: 'no-store',
+          signal: catalogController.signal,
+        })
         if (!response.ok) throw new Error('No se pudo obtener el catálogo')
-        return response.json()
-      })
-      .then(async (data) => {
+        const data = await response.json()
         if (cancelled) return
         const articleList = Array.isArray(data) ? data : []
         setItems(articleList)
@@ -67,19 +112,65 @@ function Catalog() {
         }
 
         if (!cancelled) setIsLoading(false)
-      })
-      .catch((error) => {
+      } catch (error) {
+        if (cancelled) return
         console.warn('Backend de catálogo no disponible:', error.message)
-        if (!cancelled) {
-          setStatus('error')
-          setIsLoading(false)
-        }
-      })
+        setStatus('error')
+        setIsLoading(false)
+      } finally {
+        clearTimeout(catalogTimeout)
+      }
+    }
+
+    loadCatalog()
 
     return () => {
       cancelled = true
+      clearTimeout(catalogTimeout)
+      catalogController.abort()
     }
   }, [])
+
+  // Estado de mantenimiento (50x), con el mismo diseño centrado del 404.
+  if (status === 'maintenance') {
+    return (
+      <section className="catalog catalog--maintenance">
+        <div className="catalog__maintenance">
+          <span className="catalog__kicker">Error 503</span>
+          <h1 className="catalog__title">Estamos en mantenimiento</h1>
+          <p className="catalog__note">
+            Los artículos estarán nuevamente disponibles muy pronto. Vuelva más tarde.
+          </p>
+          <Link to="/" className="catalog__cta">
+            Volver al inicio
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
+  // Restricción geográfica (403): solo se muestra cuando se detecta una IP de Cuba.
+  // Usa la misma interfaz centrada del 503/404 para mantener la coherencia visual.
+  if (status === 'geo-blocked') {
+    return (
+      <section className="catalog catalog--maintenance">
+        <div className="catalog__maintenance">
+          <span className="catalog__kicker">Error 403</span>
+          <h1 className="catalog__title">Acceso no disponible en tu región</h1>
+          <p className="catalog__note">
+            Debido a restricciones geográficas, por el momento el acceso a esta sección no está
+            disponible en Cuba. Le recomendamos{' '}
+            <strong className="catalog__highlight">ACCEDER CON VPN</strong> para poder ver nuestro
+            catálogo. Estamos trabajando en solucionar este inconveniente lo antes posible. Disculpe
+            las molestias.
+          </p>
+          <Link to="/" className="catalog__cta">
+            Volver al inicio
+          </Link>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="catalog">
@@ -100,7 +191,7 @@ function Catalog() {
         {status === 'ready' && items.length > 0 && (
           <ul className="catalog__grid">
             {items.map((item) => (
-              <li key={item.id} className="catalog-card">
+              <li key={item.id ?? item._id} className="catalog-card">
                 <div
                   className="catalog-card__media"
                   onClick={() =>

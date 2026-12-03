@@ -1,6 +1,6 @@
 # Frontend · La Mar Joyería
 
-**Web en producción:** <https://lamarjoyeria.mooo.com>
+**Web en producción:** <https://lamarjoyeria.com>
 
 Sitio público de la joyería **La Mar**, el taller de Darelis Batista: presenta el taller, muestra
 el catálogo de joyas disponibles y publica precios aproximados del oro. Los artículos del
@@ -108,7 +108,7 @@ los artículos publicados y fuera de la papelera. La dirección se arma en `src/
 
 - Si no está definida, se usa `http://localhost:3000/api`, el backend en local. Si el backend
   escucha en otro puerto, define `VITE_API_URL` con esa dirección.
-- En producción se compila con `VITE_API_URL=https://api.lamarjoyeria.mooo.com/api`.
+- En producción se compila con `VITE_API_URL=https://api.lamarjoyeria.com/api` (valor que ya trae `.env.production`, así que `npm run build:server` basta sin prefijo manual).
 
 Si la API no responde, el catálogo lo dice con un mensaje en lugar de quedarse vacío.
 
@@ -143,13 +143,30 @@ python3 scripts/build-ring-frames.py medium low   # solo las indicadas
 
 ## Despliegue
 
-**Producción** (<https://lamarjoyeria.mooo.com>): Nginx sirve el contenido de `dist/` como sitio
-estático. `vite.config.js` está preparado para GitHub Pages, así que para la raíz de un dominio
-hay que compilar cambiando el `base`:
+**Producción** (<https://lamarjoyeria.com>): Nginx sirve el contenido de `dist/` como sitio
+estático. `vite.config.js` trae por defecto el `base` de GitHub Pages, así que para la raíz
+del dominio hay que compilar cambiando el `base` (requiere Node.js 20.19+ o 22.12+, lo exige
+Vite 8; el `engines` de `package.json` y `.nvmrc` lo fijan):
 
 ```bash
-VITE_API_URL=https://api.lamarjoyeria.mooo.com/api npx vite build --base=/
+npm ci
+npm run build:server
+# Equivale a: VITE_API_URL=https://api.lamarjoyeria.com/api npx vite build --base=/
+# (.env.production ya aporta esa URL; el prefijo manual solo hace falta para otra API.)
+test -d dist || { echo "dist/ no existe: falló el build, no se sincroniza"; exit 1; }
+rsync -a --delete --chmod=Dgo+rx,Fgo+r --exclude gold-prices.json dist/ /var/www/lamarjoyeria/sitio/
 ```
+
+Notas:
+
+- Ejecuta estos comandos **en el servidor** (la ruta `/var/www/...` es local) y con un
+  usuario con permiso de escritura allí; si no, `rsync` falla con `Permission denied`.
+- `--delete` borra del destino lo que ya no esté en `dist/`, por eso el `test -d dist`
+  anterior: nunca sincronices un `dist/` ausente o de un build fallido.
+- `--exclude gold-prices.json` conserva el archivo diario que genera el temporizador
+  `gold:update` (`GOLD_PRICES_PATH=/var/www/lamarjoyeria/sitio/gold-prices.json`); en el
+  primer despliegue ese archivo aún no existe hasta que corre el temporizador.
+- Encadena con `&&` (o `set -e`) para no borrar `node_modules` si algo anterior falló.
 
 Nginx debe responder con `index.html` a cualquier ruta (por ejemplo `try_files $uri /index.html;`)
 para que `/catalogo` o `/informes-precios` funcionen al entrar directamente o al recargar.
