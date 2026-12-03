@@ -156,7 +156,7 @@ function Catalog() {
       <section className="catalog catalog--maintenance">
         <div className="catalog__maintenance">
           <span className="catalog__kicker">Error 403</span>
-          <h1 className="catalog__title">Acceso no disponible en tu región</h1>
+          <h1 className="catalog__title">UTILIZE un <strong className="catalog__highlight">VPN</strong></h1>
           <p className="catalog__note">
             Debido a restricciones geográficas, por el momento el acceso a esta sección no está
             disponible en Cuba. Le recomendamos{' '}
