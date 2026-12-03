@@ -57,6 +57,13 @@
   color: var(--color-on-surface-variant);
 }
 
+/* Resalta "ACCEDER CON VPN" en el aviso de restricción geográfica (403),
+   con el mismo agua marina de los botones. */
+.catalog__highlight {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
 .catalog__cta {
   margin-top: var(--space-md);
   padding: 0.875rem 2rem;
