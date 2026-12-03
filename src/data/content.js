@@ -23,7 +23,7 @@ export const NAV_LINKS = [
 // viene de .env.production (https://api.lamarjoyeria.com/api). Se quitan las barras
 // finales para no generar `//public/articles`, que NGINX responde con 404.
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api'
+  import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 ).replace(/\/+$/, '')
 export const CATALOG_API_URL = `${API_BASE_URL}/public/articles`
 

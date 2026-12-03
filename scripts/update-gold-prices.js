@@ -1,4 +1,4 @@
-#!/usr/bin / env node
+#!/usr/bin/env node
 // Corre en paralelo a `npm run dev` (en otra terminal: `npm run gold:update`) y escribe
 
 // (mismo origen que el frontend, sin problema de CORS con Alpha Vantage).
